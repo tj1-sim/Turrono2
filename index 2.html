@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyStream</title>
+<style>
+:root{--bg:#14121f;--surface:#1f1c30;--text:#f3efe8;--muted:#a39fb5;--accent:#f2c14e}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.4}
+header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;padding:14px 4vw;background:linear-gradient(var(--bg),transparent)}
+.logo{font-family:Georgia,serif;font-size:1.6rem;font-weight:700;color:var(--accent);letter-spacing:.5px}
+.hero{position:relative;min-height:62vh;display:flex;align-items:flex-end;padding:0 4vw 48px;background:var(--surface) center/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,var(--bg) 4%,rgba(20,18,31,.35) 60%,rgba(20,18,31,.7))}
+.hero-inner{position:relative;max-width:560px}
+.hero h1{font-family:Georgia,serif;font-size:clamp(1.9rem,6vw,3.4rem);line-height:1.1;margin-bottom:10px}
+.hero p{color:var(--muted);margin-bottom:18px}
+.btn{border:0;border-radius:6px;padding:12px 26px;font-size:1rem;font-weight:700;cursor:pointer;background:var(--accent);color:#14121f}
+.btn:hover{filter:brightness(1.1)}
+main{padding:12px 0 60px}
+.row{margin-top:28px}
+.row h2{font-family:Georgia,serif;font-size:1.25rem;padding:0 4vw 10px}
+.track{display:flex;gap:12px;overflow-x:auto;padding:0 4vw 8px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.card{flex:0 0 auto;width:min(260px,62vw);scroll-snap-align:start;background:none;border:0;color:inherit;text-align:left;cursor:pointer}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--surface);transition:transform .15s}
+.card:hover .thumb,.card:focus-visible .thumb{transform:scale(1.04)}
+.card:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.card span{display:block;margin-top:8px;font-size:.9rem;color:var(--muted)}
+  .note{color:var(--muted);padding:8px 0}
+#modal{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(10,8,18,.92);padding:3vw}
+#modal.open{display:flex}
+.player{position:relative;width:min(1000px,100%);aspect-ratio:16/9}
+.player iframe{width:100%;height:100%;border:0;border-radius:8px}
+#close{position:absolute;top:-44px;right:0;background:none;border:0;color:var(--text);font-size:2rem;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.thumb{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="logo" id="siteName"></div></header>
+
+<section class="hero" id="hero">
+  <div class="hero-inner">
+    <h1 id="heroTitle"></h1>
+    <p id="heroText"></p>
+    <button class="btn" id="heroPlay">Play now</button>
+  </div>
+</section>
+
+<main id="rows"></main>
+
+<div id="modal" role="dialog" aria-modal="true" aria-label="Video player">
+  <div class="player">
+    <button id="close" aria-label="Close player">&times;</button>
+    <iframe id="frame" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="YouTube video"></iframe>
+  </div>
+</div>
+
+<script>
+/* ========= EDIT THIS SECTION =========
+   API_KEY: free YouTube Data API key (see instructions).
+   Each category uses EITHER a playlist ID (loads all its videos
+   automatically) OR a manual list of videos with { id, title }.
+   The first video that loads becomes the banner. */
+const API_KEY = "AIzaSyBF3TQY2Cj0svun3M8KhVWkBRBXa7pVujQ";
+const SITE_NAME = "MyStream";
+const HERO_TEXT = "Hand-picked videos from channels worth watching.";
+const CATEGORIES = [
+  { name: "Local", playlist: "PLb7-0GUqG0bU" },
+  { name: "Featured", videos: [
+    { id: "jNQXAC9IvRw", title: "Sample video 1" },
+    { id: "dQw4w9WgXcQ", title: "Sample video 2" },
+    { id: "9bZkp7q19f0", title: "Sample video 3" }
+  ]}
+];
+/* ========= END EDIT SECTION ========= */
+
+const thumbUrl = id => "https://img.youtube.com/vi/" + id + "/hqdefault.jpg";
+const modal = document.getElementById("modal");
+const frame = document.getElementById("frame");
+
+function play(id) {
+  frame.src = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0";
+  modal.classList.add("open");
+}
+function stop() {
+  modal.classList.remove("open");
+  frame.src = "";
+}
+
+document.title = SITE_NAME;
+document.getElementById("siteName").textContent = SITE_NAME;
+document.getElementById("heroText").textContent = HERO_TEXT;
+document.getElementById("heroTitle").textContent = "Loading…";
+
+let heroSet = false;
+function setHero(v) {
+  if (heroSet) return;
+  heroSet = true;
+  document.getElementById("heroTitle").textContent = v.title;
+  document.getElementById("hero").style.backgroundImage = "url(" + thumbUrl(v.id) + ")";
+  document.getElementById("heroPlay").onclick = () => play(v.id);
+}
+
+async function loadPlaylist(playlistId) {
+  if (!API_KEY || API_KEY.indexOf("PASTE") === 0) {
+    throw new Error("Add your API key at the top of the script to load this playlist.");
+  }
+  const videos = [];
+  let token = "";
+  for (let page = 0; page < 20; page++) {
+    const url = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50" +
+      "&playlistId=" + encodeURIComponent(playlistId) + "&key=" + encodeURIComponent(API_KEY) +
+      (token ? "&pageToken=" + token : "");
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) throw new Error((data.error && data.error.message) || "Could not load playlist.");
+    data.items.forEach(item => {
+      const s = item.snippet;
+      if (s.title === "Private video" || s.title === "Deleted video") return;
+      videos.push({ id: s.resourceId.videoId, title: s.title });
+    });
+    if (!data.nextPageToken) break;
+    token = data.nextPageToken;
+  }
+  return videos;
+}
+
+function addCards(track, videos) {
+  videos.forEach(v => {
+    const card = document.createElement("button");
+    card.className = "card";
+    const thumb = document.createElement("div");
+    thumb.className = "thumb";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "";
+    img.src = thumbUrl(v.id);
+    img.onerror = () => img.remove();
+    thumb.appendChild(img);
+    const label = document.createElement("span");
+    label.textContent = v.title;
+    card.append(thumb, label);
+    card.onclick = () => play(v.id);
+    track.appendChild(card);
+  });
+  if (videos.length) setHero(videos[0]);
+}
+
+const rows = document.getElementById("rows");
+CATEGORIES.forEach(cat => {
+  const row = document.createElement("section");
+  row.className = "row";
+  const h = document.createElement("h2");
+  h.textContent = cat.name;
+  const track = document.createElement("div");
+  track.className = "track";
+  row.append(h, track);
+  rows.appendChild(row);
+
+  if (cat.videos) {
+    addCards(track, cat.videos);
+  } else if (cat.playlist) {
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = "Loading…";
+    track.appendChild(note);
+    loadPlaylist(cat.playlist)
+      .then(videos => { note.remove(); addCards(track, videos); })
+      .catch(err => { note.textContent = err.message; });
+  }
+});
+
+document.getElementById("close").onclick = stop;
+modal.addEventListener("click", e => { if (e.target === modal) stop(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") stop(); });
+</script>
+</body>
+</html>
